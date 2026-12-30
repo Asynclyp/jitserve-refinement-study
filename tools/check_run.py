@@ -10,7 +10,10 @@ import json
 import re
 import sys
 from collections import Counter
+from statistics import median
 from pathlib import Path
+
+from arrivals import arrivals
 
 TOT_REQUESTS = 8  # one Tree-of-Thoughts task: 2 rounds x (3 thoughts + 1 vote)
 
@@ -70,11 +73,6 @@ def main(directory: Path, trace_path: Path) -> bool:
         mode = re.search(r"Using (\w+) trace pattern", path.read_text(errors="replace"))
         check(bool(mode) and (mode[1] == "real") == real, f"{run}: the intended prompts were sent",
               f"{mode[1] if mode else 'unknown'} pattern")
-        logs = [path.read_text(errors="replace"), deep]
-        bursty = ["Using BurstGPT pattern" in text for text in logs]
-        check(all(b == ("burst: 1" in settings) for b in bursty),
-              f"{run}: both clients used the intended arrivals",
-              "BurstGPT trace" if all(bursty) else "even spacing")
 
         # The recorded requests must agree with the clients' own summaries.
         records = [json.loads(line) for p in (path, deep_path)
@@ -98,6 +96,29 @@ def main(directory: Path, trace_path: Path) -> bool:
              if r["type"] == "deep_research" and r["slo_met"]}))
         check(got == want, f"{run}: per-request records match the summary",
               f"{len(records)} records" if got == want else f"got {got}, summary {want}")
+
+        # Compare when each client sent its requests with the Azure trace. A client's own
+        # start time isn't recorded, so take the median difference as its start.
+        total_prompts = int(re.search(r"num_prompts: (\d+)", settings)[1])
+        expected = arrivals(total_prompts, total_prompts - len(trace), float(rate))
+        starts = []
+        for client, times in zip(("main", "deep-research"), expected):
+            first = {}   # a task's first request
+            for r in records:
+                if (r["type"] == "deep_research") == (client == "deep-research") \
+                        and r.get("submit_time"):
+                    i = r["collection_id"]
+                    first[i] = min(first.get(i, r["submit_time"]), r["submit_time"])
+            gaps = [first[i] - times[i] for i in first]
+            starts += [median(gaps)] if gaps else []
+            late = sorted(abs(g - starts[-1]) for g in gaps)
+            check(len(late) >= 0.95 * len(times) and late[int(0.95 * (len(late) - 1))] <= 0.5,
+                  f"{run}: the {client} client followed the Azure trace",
+                  f"{len(late)}/{len(times)} requests, 95% within "
+                  f"{late[int(0.95 * (len(late) - 1))]:.3f} s" if late else "nothing sent")
+        check(len(starts) == 2 and abs(starts[0] - starts[1]) <= 15,
+              f"{run}: both clients started together",
+              f"{abs(starts[0] - starts[1]):.1f} s apart" if len(starts) == 2 else "")
 
         # The main client sends its share of the load: single requests and ToT tasks.
         sent = sorted(r["submit_time"] for r in records

@@ -19,6 +19,7 @@ results yet.
 | `setup.sh` | Gets JITServe, applies the patch and installs it |
 | `run_baseline.sh`, `run_all.sh` | Run the baseline at one load, or the whole set |
 | `tools/` | Record each request, check that a run is complete, and summarize it |
+| `traces/` | Request arrival times, from Microsoft's Azure trace |
 | `rehearsal/` | Test the setup without a GPU |
 
 ## Baseline settings
@@ -29,24 +30,42 @@ the exact script it used and how that differs from the original.
 | Setting | Value |
 |---|---|
 | Model and GPU | Llama 3.1 8B Instruct on one A100 |
-| Systems | JITServe, and vLLM's default first-come-first-served scheduling |
+| Systems | JITServe, and vLLM's default first-come-first-served scheduling. JITServe splits long prompts into chunks, with at most 512 tokens per step, and vLLM processes them whole |
+| Requests running at once | At most 128 for both systems. JITServe selects a window of 32 at a time |
 | Load | 3, 4.5 and 6 requests per second, with 6 repeated in the opposite order |
 | Requests | JITServe's default mix, 3,000 per run: 1,400 latency-sensitive, 1,400 throughput-oriented and 200 multi-call tasks, which each send several requests |
-| Prompts | The text of the LMSYS-Chat prompts included with JITServe |
-| Response lengths | Each response stops at the length recorded in the dataset, as in JITServe's benchmark |
-| Arrivals | Bursty arrivals from the BurstGPT trace included with JITServe, scaled to each load |
+| Prompts | The LMSYS-Chat prompts included with JITServe, as stored there: line breaks and many non-English characters are written as codes such as `\n` and `\u4f60` |
+| Response lengths | Each response stops at the length recorded in the dataset, as in JITServe's benchmark. The limit is 1,024 tokens, or 256 for each request in a Tree-of-Thoughts task (half of the multi-call tasks) |
+| Arrivals | The first 3,000 timestamps of Microsoft's [Azure LLM inference trace 2023](traces/README.md) (conversation), scaled evenly to each load. The original rate over that part is 4.8 requests per second |
 | Latency targets | JITServe's defaults: 0.8 s to the first token, 0.08 s per token and 8 s in total, multiplied by 1 to 4 depending on the request. Multi-call tasks get longer in total |
 | Length refinement | JITServe's default mode, every 50 tokens |
 | Multi-call deadlines | JITServe's default: a built-in split of the deadline between a task's stages, then matching against finished tasks once 100 have finished. That is late in a run of this size, so most calls use the built-in split |
 
-Two of these are options I turned on. By default, the benchmark client replaces each
-prompt with generated text of the same length, and spaces arrivals nearly evenly. I use
-the original text because the length predictor reads it, and bursty arrivals because they
-are closer to real traffic.
+Two of these differ from the benchmark's defaults. By default, the main client replaces
+each prompt with generated text of the same length, and both clients space arrivals nearly
+evenly. I use the dataset's prompts because the length predictor reads them, and the Azure
+trace because it records real traffic. The arrivals replace only the clients' waiting
+between requests, from outside JITServe's code (`tools/arrivals.py`). The two clients share
+one list of arrivals, so together they follow the trace.
 
-JITServe runs with its default refinement mode, which updates the length estimate from
-the number of tokens generated. The paper describes re-predicting from the generated
-text, available as `--refine-mode literal`.
+### Differences from the paper
+
+The baseline follows the released code and its defaults, which differ in places from the
+setup in the paper ([v3](https://arxiv.org/abs/2504.20068v3)). They are listed here so that
+results are read with them in mind.
+
+| | Paper | This baseline |
+|---|---|---|
+| Hardware and models | 16 A100 GPUs, four models | One A100, Llama 3.1 8B |
+| Latency targets | About 2 s to the first token and 100 ms per token, 20 s in total, or 20 s per stage for multi-call tasks | 0.8 s, 80 ms and 8 s (8 s per stage), multiplied by 1 to 4 |
+| Length refinement | Predicts again from the prompt and the text generated so far (`--refine-mode literal`) | The default mode keeps the first prediction and rules out lengths already passed, so the estimate can rise but not fall |
+| Arrivals | Microsoft's LLM serving trace | Microsoft's public Azure trace from 2023. The paper doesn't say which trace it used |
+| Requests that wait too long | Dropped after a waiting time, for example 5 s | Not dropped (the default) |
+| Scheduling between frames | Updates happen once per frame, for example every 50 steps | Request selection and preemption happen every 50 steps. Free places are filled at every step, in priority order |
+| Selection window | The batch size | 32, with up to 128 requests running |
+| Bonus for waiting requests | A small constant per frame | 0 (the default) |
+| Multi-call tasks | Deep research is modeled as multi-call. The paper also uses agentic code generation and math reasoning (citing Tree-of-Thoughts), without saying whether those are multi-call. | Half deep research, half Tree-of-Thoughts |
+| Run length | At least one hour and 10,000 requests, averaged over five runs | 3,000 requests, 8 to 17 minutes of arrivals, with 6 requests per second run twice |
 
 ### Change to JITServe's code
 
@@ -65,11 +84,13 @@ This needs one A100, CUDA 12, [uv](https://docs.astral.sh/uv/) and access to
 huggingface-cli login
 bash setup.sh
 bash run_all.sh pilot    # one short run of each system, to check the setup
-bash run_all.sh          # 8 runs, about 2.5 hours
+bash run_all.sh          # 8 runs, about 3 to 4 hours
 ```
 
 Results go to `results/raw/`. Each run ends with a summary table and a list of checks, for
-example that every request finished and that both systems received the same prompts.
+example that every request finished, that both systems received the same prompts and that
+both clients followed the Azure trace. A failed check is reported at the end and doesn't
+stop the other runs.
 
 To test the setup without a GPU, `rehearsal/` runs JITServe's real server and scheduler
 with a simulated GPU. Its numbers are not results.
@@ -92,5 +113,8 @@ If the patch needed changes, save it again before committing:
 ## Credits
 
 JITServe is by Wei Zhang, Zhiyu Wu, Yi Mu, Rui Ning, Banruo Liu, Nikhil Sarda, Myungjin
-Lee and Fan Lai. This is an independent project and is not affiliated with the authors.
-The code here was written with help from Claude Code and is under the Apache 2.0 license.
+Lee and Fan Lai. Arrival times come from Microsoft's Azure LLM inference trace 2023
+([CC-BY 4.0](https://github.com/Azure/AzurePublicDataset/blob/master/LICENSE)), released
+with the Splitwise paper by Patel et al., ISCA 2024 (see [traces](traces/README.md)). This
+is an independent project and is not affiliated with the authors. The code here was written with help from Claude Code and is under the Apache 2.0 license,
+except for the trace.

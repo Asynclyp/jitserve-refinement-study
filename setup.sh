@@ -28,4 +28,13 @@ source .venv/bin/activate
 # benchmark client fails to start.
 uv pip install psutil pandas "pyarrow<20"
 python -c "import datasets, pandas, psutil, vllm, jitserve; print('Install OK')"
-python assets/download_qrf.py
+# The download script hides its own errors, so load the length predictor to be sure.
+predictor=0_qrf_lmsys_chat_llama3_8b.pkl
+if [[ ! -s assets/qrf/qrf_model/$predictor || ! -s assets/qrf/qrf_vectorizer/$predictor ]]; then
+    python assets/download_qrf.py
+fi
+python - <<'PY' || { echo "The length predictor is missing or can't be loaded." >&2; exit 1; }
+from jitserve.request_analyzer import prediction as p
+p.load_model(p.DEFAULT_MODEL_PATH, p.DEFAULT_TOKENIZER_PATH)
+print("Length predictor OK")
+PY
