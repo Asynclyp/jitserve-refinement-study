@@ -64,7 +64,7 @@ results are read with them in mind.
 | Scheduling between frames | Updates happen once per frame, for example every 50 steps | Request selection and preemption happen every 50 steps. Free places are filled at every step, in priority order |
 | Selection window | The batch size | 32, with up to 128 requests running |
 | Bonus for waiting requests | A small constant per frame | 0 (the default) |
-| Multi-call tasks | Deep research | Half deep research, half Tree-of-Thoughts |
+| Multi-call tasks | Deep research is modeled as multi-call. The paper also uses agentic code generation and math reasoning (citing Tree-of-Thoughts), without saying whether those are multi-call. | Half deep research, half Tree-of-Thoughts |
 | Run length | At least one hour and 10,000 requests, averaged over five runs | 3,000 requests, 8 to 17 minutes of arrivals, with 6 requests per second run twice |
 
 ### Change to JITServe's code

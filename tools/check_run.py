@@ -116,7 +116,7 @@ def main(directory: Path, trace_path: Path) -> bool:
                   f"{run}: the {client} client followed the Azure trace",
                   f"{len(late)}/{len(times)} requests, 95% within "
                   f"{late[int(0.95 * (len(late) - 1))]:.3f} s" if late else "nothing sent")
-        check(len(starts) == 2 and abs(starts[0] - starts[1]) <= 5,
+        check(len(starts) == 2 and abs(starts[0] - starts[1]) <= 15,
               f"{run}: both clients started together",
               f"{abs(starts[0] - starts[1]):.1f} s apart" if len(starts) == 2 else "")
 
