@@ -1,0 +1,20 @@
+date: 2026-12-30T10:12:45Z
+study_commit: 7ba90f0c9ebdae9fca97c18db560070e48a36769
+jitserve_commit: ef3ab0c3f3cf42baa6dc3f928bee7675c2efa0c6
+rehearsal: 0
+policies: jitserve vllm
+real_prompts: 1
+arrivals: Azure LLM inference trace 2023, conversation  sha256: 2f1e5b666d4e3055fdbba98598ce2ec307767b9064e03e2fa46676dbcc7d0bf8
+rates: 3.0  num_prompts: 3000  model: /workspace/models/Llama-3.1-8B-Instruct
+cpu: AMD EPYC 7742 64-Core Processor, 256 CPUs
+open_file_limit: 65536
+trace_seed: 0  trace_sha256: 7f647ecebbb70ba9bcdbc86f2c1d68b24e4652d1d605a87375ad930221459eff
+name, memory.total [MiB], driver_version
+NVIDIA A100-SXM4-80GB, 81920 MiB, 595.112.13
+numpy==1.26.4
+quantile-forest==1.4.2
+scikit-learn==1.5.1
+torch==2.5.0
+torchvision==0.20.0
+transformers==4.47.0
+vllm @ https://vllm-wheels.s3.us-west-2.amazonaws.com/32176fee733b76b295346870d717d44cb7102944/vllm-1.0.0.dev-cp38-abi3-manylinux1_x86_64.whl

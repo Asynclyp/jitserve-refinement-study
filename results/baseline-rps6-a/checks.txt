@@ -1,0 +1,34 @@
+PASS  jitserve at 6.0 RPS: every single request recorded once: 2800/2800
+PASS  jitserve at 6.0 RPS: every Tree-of-Thoughts task has 8 requests: 100/100
+PASS  jitserve at 6.0 RPS: requests have output and a first-token time: 0 without
+PASS  jitserve at 6.0 RPS: deep-research requests completed: 607/607
+PASS  jitserve at 6.0 RPS: the intended prompts were sent: real pattern
+PASS  jitserve at 6.0 RPS: per-request records match the summary: 4207 records
+PASS  jitserve at 6.0 RPS: the main client followed the Azure trace: 2900/2900 requests, 95% within 0.002 s
+PASS  jitserve at 6.0 RPS: the deep-research client followed the Azure trace: 100/100 requests, 95% within 0.003 s
+PASS  jitserve at 6.0 RPS: both clients started together: 2.4 s apart
+PASS  jitserve at 6.0 RPS: the client kept up with the request rate: sent 5.80 per second, target 5.80
+PASS  jitserve at 6.0 RPS: server log present
+PASS  jitserve at 6.0 RPS: no server exceptions: 0 found
+PASS  jitserve at 6.0 RPS: server never ran out of connections
+PASS  jitserve at 6.0 RPS: scheduler frames logged: 242 frames, 13 GMAX preemptions
+PASS  jitserve at 6.0 RPS: length refinement was on, at its default interval
+PASS  jitserve at 6.0 RPS: length predictions succeeded: 0 failed
+PASS  jitserve at 6.0 RPS: the length predictor started fresh
+PASS  vllm at 6.0 RPS: every single request recorded once: 2800/2800
+PASS  vllm at 6.0 RPS: every Tree-of-Thoughts task has 8 requests: 100/100
+PASS  vllm at 6.0 RPS: requests have output and a first-token time: 0 without
+PASS  vllm at 6.0 RPS: deep-research requests completed: 607/607
+PASS  vllm at 6.0 RPS: the intended prompts were sent: real pattern
+PASS  vllm at 6.0 RPS: per-request records match the summary: 4207 records
+PASS  vllm at 6.0 RPS: the main client followed the Azure trace: 2900/2900 requests, 95% within 0.002 s
+PASS  vllm at 6.0 RPS: the deep-research client followed the Azure trace: 100/100 requests, 95% within 0.004 s
+PASS  vllm at 6.0 RPS: both clients started together: 2.8 s apart
+PASS  vllm at 6.0 RPS: the client kept up with the request rate: sent 5.80 per second, target 5.80
+PASS  vllm at 6.0 RPS: server log present
+PASS  vllm at 6.0 RPS: no server exceptions: 0 found
+PASS  vllm at 6.0 RPS: server never ran out of connections
+PASS  vllm at 6.0 RPS: JITServe's scheduler is not in use
+PASS  6.0 RPS: every policy got the same prompts: 2 policies
+PASS  CPU samples recorded for the server: 2798 samples, busiest thread peaks at 102%
+PASS  GPU samples recorded: 3018 samples, peak use 100%
