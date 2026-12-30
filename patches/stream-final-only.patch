@@ -1,0 +1,43 @@
+diff --git a/jitserve/server.py b/jitserve/server.py
+index 64f3657..b00bc2c 100644
+--- a/jitserve/server.py
++++ b/jitserve/server.py
+@@ -59,6 +59,7 @@ prediction_executor = ThreadPoolExecutor(max_workers=8,
+ # distribution for the prompt given the tokens generated so far; "literal":
+ # re-run QRF on prompt + generated text.
+ use_online_refinement = False
++stream_final_only = False
+ refine_interval = 50
+ refine_mode = "conditional"
+ 
+@@ -279,6 +280,8 @@ async def generate(request: Request) -> Response:
+         request_input_length = 0
+         request_output_length = 0
+         async for request_output in results_generator:
++            if stream_final_only and not request_output.finished:
++                continue
+             prompt = request_output.prompt
+             request_input_length = len(request_output.prompt_token_ids)
+             assert prompt is not None
+@@ -358,6 +361,8 @@ async def init_app(
+     global generation_tokenizer
+     global graph_ctx
+     global use_online_refinement
++    global stream_final_only
++    stream_final_only = args.stream_final_only
+ 
+     engine_args = AsyncEngineArgs.from_cli_args(args)
+     engine_args.max_model_len = 8192
+@@ -555,6 +560,12 @@ if __name__ == "__main__":
+         "--disable-online-refinement",
+         action='store_true',
+         help="Predict the length once from the prompt only")
++    parser.add_argument(
++        "--stream-final-only",
++        action='store_true',
++        help="Stream only each request's final message. By default every token "
++        "resends the prompt, all output so far and all token timings; the "
++        "benchmark clients use only the last message")
+     parser.add_argument(
+         "--graph-structure-type",
+         type=str,
