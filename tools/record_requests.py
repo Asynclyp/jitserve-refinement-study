@@ -12,7 +12,12 @@ tokens), input_chars, slo_s (first token, per token, total), task_latency_s,
 slo_met (the clients' own rule) and service_gain.
 
 REAL_PROMPTS=1 makes the main client send the dataset's own prompts.
+
+Both clients send each request at the time given by arrivals.py, for the load in
+TOTAL_PROMPTS, DEEP_PROMPTS and TOTAL_RATE. This replaces only the clients' waiting
+between requests.
 """
+import asyncio
 import json
 import os
 import runpy
@@ -20,6 +25,8 @@ import sys
 import time
 from functools import wraps
 from pathlib import Path
+
+from arrivals import arrivals
 
 TYPES = {0: "latency", 1: "throughput", 2: "tree_of_thoughts"}
 
@@ -34,6 +41,20 @@ def run_with_real_prompts(script: Path) -> None:
     source = source.replace(default, "trace_pattern: Optional[str] = None")
     exec(compile(source, str(script), "exec"),
          {"__name__": "__main__", "__file__": str(script)})
+
+
+def follow(times: list):
+    """A replacement for the clients' own arrival functions, which take the requests
+    first and then their spacing settings."""
+    async def send_on_time(requests, *_args, **_kwargs):
+        if len(requests) != len(times):
+            sys.exit(f"{len(requests)} requests, but {len(times)} arrival times")
+        print("Using arrival times from the Azure trace.")
+        start = time.perf_counter()
+        for request, at in zip(requests, times):
+            await asyncio.sleep(max(0, start + at - time.perf_counter()))
+            yield request
+    return send_on_time
 
 
 def main() -> None:
@@ -101,6 +122,11 @@ def main() -> None:
             return result
         return wrapper
 
+    main_times, deep_times = arrivals(int(os.environ["TOTAL_PROMPTS"]),
+                                      int(os.environ["DEEP_PROMPTS"]),
+                                      float(os.environ["TOTAL_RATE"]))
+    client.get_request = follow(main_times)
+    client_deepresearch.get_request_generator = follow(deep_times)
     client.send_request = record_main(client.send_request)
     client.send_collective_request = record_main(client.send_collective_request)
     client_deepresearch.send_deepresearch_collective_request = record_deep(

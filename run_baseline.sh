@@ -19,7 +19,6 @@ NUM_PROMPTS="${NUM_PROMPTS:-3000}"
 MODEL="${MODEL:-meta-llama/Llama-3.1-8B-Instruct}"
 TRACE_SEED="${TRACE_SEED:-0}"
 export REAL_PROMPTS="${REAL_PROMPTS:-1}"   # 1: send the dataset's own prompts
-BURST="${BURST:-1}"                        # 1: arrivals follow the BurstGPT trace
 REHEARSE="${REHEARSE:-0}"                  # 1: simulated GPU, to test the setup only
 OUT="${OUT:-$HERE/results/raw/$(date +%Y%m%d-%H%M%S)}"
 [[ "$OUT" == /* ]] || OUT="$PWD/$OUT"   # before changing directory below
@@ -58,16 +57,14 @@ edits=(-e "s|^policies=.*|policies=($POLICIES)|"
        -e "s|^output_dir=.*|output_dir=\"$OUT\"|"
        -e "s|^model=.*|model=\"$MODEL\"|"
        -e "s|python3 -m jitserve.server|$server --stream-final-only|"
-       # Save one line per request, next to each client's log.
-       -e "s|python3 \(benchmark/benchmark_scheduler[a-z_]*.py\)|python3 $HERE/tools/record_requests.py \"\${output_file%.log}.jsonl\" \1|"
+       # Save one line per request, next to each client's log, and send requests at the
+       # times in the Azure trace.
+       -e "s|python3 \(benchmark/benchmark_scheduler[a-z_]*.py\)|TOTAL_PROMPTS=\"\$num_prompts\" DEEP_PROMPTS=\"\$num_deep_research\" TOTAL_RATE=\"\$rate\" python3 $HERE/tools/record_requests.py \"\${output_file%.log}.jsonl\" \1|"
        # The length predictor outlives the server and remembers prompts. Stop it after
        # each run, so that every run starts the same way.
        -e 's#^\( *\)echo "Cooling down (30s)..."$#\1pkill -f "^[^ ]*python[0-9.]* -m jitserve.request_analyzer.prediction" || true\n&#'
        # Stop at once if a client fails, instead of paying for the remaining runs.
        -e 's#^ *wait \$\(scheduler\|deepresearch\)_pid$#& || { echo "The \1 client failed. See its log."; kill $server_pid; exit 1; }#')
-if [[ "$BURST" == 1 ]]; then
-    edits+=(-e 's|^\( *\)--slo-constraint .*|&\n\1--burst True \\|')
-fi
 if [[ "$REHEARSE" == 1 ]]; then edits+=(-e "s|sleep 30|sleep 2|"); fi
 sed "${edits[@]}" scripts/e2e/benchmark_rps.sh > "$script"
 diff scripts/e2e/benchmark_rps.sh "$script" > "$OUT/benchmark_rps.diff" || true
@@ -79,7 +76,7 @@ diff scripts/e2e/benchmark_rps.sh "$script" > "$OUT/benchmark_rps.diff" || true
     echo "rehearsal: $REHEARSE"
     echo "policies: $POLICIES"
     echo "real_prompts: $REAL_PROMPTS"
-    echo "burst: $BURST"
+    echo "arrivals: Azure LLM inference trace 2023, conversation  sha256: $(sha256sum "$HERE/traces/AzureLLMInferenceTrace_conv.csv" | cut -d' ' -f1)"
     echo "rates: $RATES  num_prompts: $NUM_PROMPTS  model: $MODEL"
     echo "cpu: $(lscpu | sed -n 's/^Model name: *//p' | head -1), $(nproc) CPUs"
     echo "open_file_limit: $(ulimit -n)"
@@ -103,7 +100,9 @@ if command -v nvidia-smi > /dev/null; then
 fi
 tail -n +1 -f --pid="$runner" "$OUT/server.log"
 wait "$runner"
-python3 "$HERE/tools/summarize.py" "$OUT" | tee "$OUT/summary.md"
-python3 "$HERE/tools/check_run.py" "$OUT" "$OUT/trace.json" | tee "$OUT/checks.txt"
-exit
+status=0
+python3 "$HERE/tools/summarize.py" "$OUT" | tee "$OUT/summary.md" || status=$?
+python3 "$HERE/tools/check_run.py" "$OUT" "$OUT/trace.json" | tee "$OUT/checks.txt" || status=$?
+if grep -q '^FAIL' "$OUT/checks.txt"; then exit 10; fi   # run_all.sh carries on after 10
+exit "$status"
 }
