@@ -7,8 +7,40 @@ requests by their latency targets and an estimate of how long each response will
 JITServe refines that estimate while a response is being generated. I want to understand
 how much this refinement helps, and how often it is worth doing.
 
-**Status:** setting up the baseline, JITServe against vLLM's default scheduling. No
-results yet.
+**Status:** the baseline is done: JITServe against vLLM's default scheduling at three
+loads. Next is the refinement study.
+
+## Baseline results
+
+| Requests/s | JITServe goodput | vLLM goodput | JITServe vs vLLM | On time, JITServe | On time, vLLM |
+|---|---|---|---|---|---|
+| 3 | 6,048 | 5,836 | 1.04x | 68% | 66% |
+| 4.5 | 4,103 | 1,771 | 2.32x | 52% | 18% |
+| 6 | 3,253 | 1,045 | 3.11x | 45% | 11% |
+| 6, repeated | 3,183 | 1,041 | 3.06x | 45% | 11% |
+
+Goodput is JITServe's own token score per second: a request's prompt tokens plus 8 times
+its output tokens, counting only what was on time. "On time" is the share of the 2,800
+single requests that met their latency target.
+
+- **At 3 requests per second, the two are about equal.** The server nearly keeps up with
+  the load, so there is little waiting for a scheduler to reorder.
+- **At 4.5 and 6, the server is overloaded and JITServe leads.** It serves about 73% and
+  52% of the load as it arrives, with either system. At 6, the median latency-sensitive
+  request gets its first token after 0.3 s with JITServe and about 120 s with vLLM.
+- **Multi-call tasks follow the same pattern.** At 3, 83% of Tree-of-Thoughts tasks were on
+  time with JITServe and 84% with vLLM. At 6, it was 18% to 19% against 11%. Deep-research
+  tasks were rarely on time at 6 with either system (4% to 5% against 1%).
+
+The ranking and the trend agree with the paper: JITServe is ahead, and the gap opens as load
+grows. The sizes aren't directly comparable, because the setups differ (see
+[Differences from the paper](#differences-from-the-paper)).
+
+Each result is one run on one machine, and 6 requests per second was run twice. The GPU was
+only about 35% to 55% busy on average, so the server's CPU work was probably a limit for
+both systems, and absolute numbers will differ on other machines. JITServe also splits long
+prompts into chunks and vLLM doesn't here, so scheduling may not explain the whole lead.
+Each run's summary, checks and settings are in [`results/`](results/).
 
 ## What is here
 
@@ -19,6 +51,7 @@ results yet.
 | `setup.sh` | Gets JITServe, applies the patch and installs it |
 | `run_baseline.sh`, `run_all.sh` | Run the baseline at one load, or the whole set |
 | `tools/` | Record each request, check that a run is complete, and summarize it |
+| `results/` | Summary, checks and settings of each run |
 | `traces/` | Request arrival times, from Microsoft's Azure trace |
 | `rehearsal/` | Test the setup without a GPU |
 

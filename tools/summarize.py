@@ -5,6 +5,7 @@
 Goodput comes from JITServe's own figure/utils.py. It is a weighted score: a request's
 prompt tokens plus 8 times its output tokens, counting only what was on time. "Kept up"
 is the output speed divided by the speed needed to serve every request as it arrives.
+Later calls of a multi-call task don't count as arrivals, because a slow server delays them.
 """
 import json
 import re
@@ -37,7 +38,8 @@ def speed(log: Path) -> tuple:
     """Output tokens per second produced and needed, for the main client's requests."""
     tokens = sum(row[2] for row in request_rows(log.read_text(errors="replace")))
     records = [json.loads(line) for line in log.with_suffix(".jsonl").read_text().splitlines()]
-    sent = [r["submit_time"] for r in records if r.get("submit_time")]
+    sent = [r["submit_time"] for r in records
+            if r.get("submit_time") and r["type"] in ("latency", "throughput")]
     done = [r["finish_time"] for r in records if r.get("finish_time")]
     return tokens / (max(done) - min(sent)), tokens / (max(sent) - min(sent))
 
