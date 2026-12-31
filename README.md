@@ -1,4 +1,4 @@
-# JITServe refinement study
+# Study of response-length estimate refinement in JITServe
 
 A personal study of [JITServe](https://github.com/UIUC-MLSys/JITServe) (NSDI '26,
 [paper](https://arxiv.org/abs/2504.20068)), a scheduler for LLM serving that prioritizes
